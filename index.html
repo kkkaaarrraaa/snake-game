@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snake</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    background: #14181f;
+    color: #e8ecf1;
+    font-family: system-ui, sans-serif;
+  }
+  .score { font-size: 24px; font-weight: 600; }
+  .board { position: relative; line-height: 0; }
+  canvas {
+    width: min(92vw, 78vh, 500px);
+    height: auto;
+    border: 2px solid #3a4454;
+  }
+  .message {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 16px;
+    background: rgba(10, 13, 18, 0.75);
+    line-height: 1.4;
+    text-align: center;
+  }
+  .message[hidden] { display: none; }
+  .message strong { font-size: 32px; }
+  .help { margin: 0; color: #9aa7b8; font-size: 14px; }
+</style>
+</head>
+<body>
+  <div class="score">Score: <span id="score">0</span></div>
+  <div class="board">
+    <canvas id="game" width="500" height="500" aria-label="Snake game board"></canvas>
+    <div class="message" id="message" role="status">
+      <strong id="title"></strong>
+      <span id="detail"></span>
+    </div>
+  </div>
+  <p class="help">Steer with the arrow keys or WASD</p>
+
+<script>
+  const GRID = 20;
+  const STEP_MS = 120;
+
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d");
+  const CELL = canvas.width / GRID;
+  const scoreEl = document.getElementById("score");
+  const messageEl = document.getElementById("message");
+  const titleEl = document.getElementById("title");
+  const detailEl = document.getElementById("detail");
+
+  const UP = { x: 0, y: -1 };
+  const DOWN = { x: 0, y: 1 };
+  const LEFT = { x: -1, y: 0 };
+  const RIGHT = { x: 1, y: 0 };
+  // Physical key codes, so WASD works with caps lock on and on any layout.
+  const KEYS = {
+    ArrowUp: UP, KeyW: UP,
+    ArrowDown: DOWN, KeyS: DOWN,
+    ArrowLeft: LEFT, KeyA: LEFT,
+    ArrowRight: RIGHT, KeyD: RIGHT,
+  };
+
+  let snake, direction, turns, food, score, state, timer;
+
+  function reset() {
+    clearInterval(timer);
+    snake = [{ x: 10, y: 10 }, { x: 9, y: 10 }, { x: 8, y: 10 }]; // head first
+    direction = RIGHT;
+    turns = [];
+    score = 0;
+    scoreEl.textContent = score;
+    food = placeFood();
+    state = "ready";
+    showMessage("Snake", "Press an arrow key or WASD to start");
+    draw();
+  }
+
+  function start() {
+    state = "playing";
+    messageEl.hidden = true;
+    timer = setInterval(step, STEP_MS);
+  }
+
+  function endGame(title) {
+    clearInterval(timer);
+    state = "over";
+    showMessage(title, `Score: ${score}. Press space to play again`);
+  }
+
+  function showMessage(title, detail) {
+    titleEl.textContent = title;
+    detailEl.textContent = detail;
+    messageEl.hidden = false;
+  }
+
+  function same(a, b) {
+    return a.x === b.x && a.y === b.y;
+  }
+
+  // Picks a random free cell, or null when the snake fills the board.
+  function placeFood() {
+    const free = [];
+    for (let y = 0; y < GRID; y++) {
+      for (let x = 0; x < GRID; x++) {
+        const cell = { x, y };
+        if (!snake.some(part => same(part, cell))) free.push(cell);
+      }
+    }
+    return free.length ? free[Math.floor(Math.random() * free.length)] : null;
+  }
+
+  // Turns are queued and used one per step, so two quick key presses
+  // can't combine into a reversal.
+  function steer(next) {
+    const last = turns.length ? turns[turns.length - 1] : direction;
+    const sameAxis = (next.x === 0) === (last.x === 0);
+    if (!sameAxis && turns.length < 2) turns.push(next);
+  }
+
+  function step() {
+    if (turns.length) direction = turns.shift();
+    const head = { x: snake[0].x + direction.x, y: snake[0].y + direction.y };
+    const eating = same(head, food);
+
+    const hitWall = head.x < 0 || head.y < 0 || head.x >= GRID || head.y >= GRID;
+    // The last tail cell moves away this step unless the snake is growing.
+    const body = eating ? snake : snake.slice(0, -1);
+    if (hitWall || body.some(part => same(part, head))) {
+      endGame("Game over");
+      return;
+    }
+
+    snake.unshift(head);
+    if (eating) {
+      score++;
+      scoreEl.textContent = score;
+      food = placeFood();
+      if (!food) endGame("You win!");
+    } else {
+      snake.pop();
+    }
+    draw();
+  }
+
+  function draw() {
+    ctx.fillStyle = "#1c222c";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    if (food) {
+      ctx.fillStyle = "#ff5d5d";
+      ctx.beginPath();
+      ctx.arc((food.x + 0.5) * CELL, (food.y + 0.5) * CELL, CELL * 0.38, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    snake.forEach((part, i) => {
+      ctx.fillStyle = i === 0 ? "#a6f07a" : "#5cc24a";
+      ctx.fillRect(part.x * CELL + 1, part.y * CELL + 1, CELL - 2, CELL - 2);
+    });
+  }
+
+  document.addEventListener("keydown", event => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+
+    if (event.code === "Space") {
+      event.preventDefault();
+      if (state === "over" && !event.repeat) {
+        reset();
+        start();
+      }
+      return;
+    }
+
+    const next = KEYS[event.code];
+    if (!next) return;
+    event.preventDefault(); // stop arrow keys scrolling the page
+    if (state === "over") return;
+    steer(next);
+    if (state === "ready") start();
+  });
+
+  reset();
+</script>
+</body>
+</html>
