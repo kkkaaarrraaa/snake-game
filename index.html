@@ -42,6 +42,7 @@
   .message[hidden] { display: none; }
   .message strong { font-size: 32px; }
   .help { margin: 0; color: #9aa7b8; font-size: 14px; }
+  .playing, .playing * { cursor: none; }
 </style>
 </head>
 <body>
@@ -126,6 +127,7 @@
 
   function start() {
     state = "playing";
+    document.documentElement.classList.add("playing"); // hides the mouse cursor
     messageEl.hidden = true;
     timer = setInterval(step, STEP_MS);
   }
@@ -133,6 +135,7 @@
   function endGame(title) {
     clearInterval(timer);
     state = "over";
+    document.documentElement.classList.remove("playing");
     showMessage(title, `Score: ${score}. Press space to play again`);
   }
 
